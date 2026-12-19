@@ -1,3 +1,4 @@
+import { readFile, readdir, writeFile } from 'node:fs/promises';
 import type { DirectoryResult } from 'tmp-promise';
 import { dir } from 'tmp-promise';
 import upath from 'upath';
@@ -30,6 +31,30 @@ describe('modules/datasource/deb/utils', () => {
       await expect(
         extract(fixturePackagesArchivePath, 'xz', extractedPackageFile),
       ).rejects.toThrow('Unsupported compression standard');
+    });
+
+    it('should keep the previous file when extraction fails', async () => {
+      const archive = await readFile(fixturePackagesArchivePath);
+      const truncatedArchive = upath.join(
+        upath.dirname(extractedPackageFile),
+        'Packages.gz',
+      );
+      await writeFile(
+        truncatedArchive,
+        archive.subarray(0, archive.length / 2),
+      );
+      await writeFile(extractedPackageFile, 'previous');
+
+      await expect(
+        extract(truncatedArchive, 'gz', extractedPackageFile),
+      ).rejects.toThrow('unexpected end of file');
+
+      await expect(readFile(extractedPackageFile, 'utf8')).resolves.toBe(
+        'previous',
+      );
+      await expect(
+        readdir(upath.dirname(extractedPackageFile)),
+      ).resolves.toEqual(['Packages.gz', 'package.txt']);
     });
   });
 });

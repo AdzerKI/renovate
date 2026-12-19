@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createUnzip } from 'node:zlib';
 import * as fs from '../../../util/fs/index.ts';
 
@@ -15,9 +16,15 @@ export async function extract(
   outputFile: string,
 ): Promise<void> {
   if (compression === 'gz') {
-    const source = fs.createCacheReadStream(compressedFile);
-    const destination = fs.createCacheWriteStream(outputFile);
-    await fs.pipeline(source, createUnzip(), destination);
+    const partialFile = `${outputFile}.${randomUUID()}.partial`;
+    try {
+      const source = fs.createCacheReadStream(compressedFile);
+      const destination = fs.createCacheWriteStream(partialFile);
+      await fs.pipeline(source, createUnzip(), destination);
+      await fs.renameCacheFile(partialFile, outputFile);
+    } finally {
+      await fs.rmCache(partialFile);
+    }
   } else {
     throw new Error(`Unsupported compression standard '${compression}'`);
   }
